@@ -14,7 +14,6 @@ describe('useIshiStore', () => {
     expect(state.scanMode).toBe('both');
     expect(state.language).toBe('en-IN');
     expect(state.marketGoal).toBe('local_mandi');
-    expect(state.visionSim).toBe('normal');
     expect(state.batchHistory).toEqual([]);
   });
 
@@ -55,7 +54,20 @@ describe('useIshiStore', () => {
       imageUrl: '/samples/floor-harvest.jpg',
       imageWidth: 1024,
       imageHeight: 1024,
-      detections: [],
+      detections: [
+        {
+          id: 'r1',
+          category: 'tomato',
+          label: 'ripe',
+          display_label: 'RIPE',
+          action_text: 'Pick Now',
+          nhb_stage_hint: null,
+          pattern_type: 'criss_cross_grid',
+          confidence: 0.95,
+          is_uncertain: false,
+          bbox_norm: [0.1, 0.1, 0.3, 0.3],
+        },
+      ],
       stats,
       inferenceMs: 42,
     });
@@ -65,6 +77,10 @@ describe('useIshiStore', () => {
     expect(next.batchHistory).toHaveLength(1);
     expect(next.activeBatch?.stats.totalTomatoes).toBe(2);
     expect(next.activeBatch?.stats.ripePercent).toBe(50);
+
+    store.selectBatchFromHistory('batch-1');
+    expect(useIshiStore.getState().demoSandbox).toBe(true);
+    expect(useIshiStore.getState().latestDetections).toHaveLength(1);
 
     store.clearBatchHistory();
     expect(useIshiStore.getState().batchHistory).toEqual([]);
@@ -96,8 +112,6 @@ describe('useIshiStore', () => {
         leaf_alert_count: 0,
         primary_voice_cue: 'Slanting lines. 1 near ripe, check soon.',
       },
-      inferenceMs: 42,
-      lightingWarning: false,
     });
 
     store.setMarketGoal('long_distance');

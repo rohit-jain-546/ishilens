@@ -17,7 +17,7 @@ function BotanicalCrestSeal() {
       viewBox="0 0 48 48"
       fill="none"
       aria-hidden="true"
-      className="shrink-0"
+      className="w-9 h-9 sm:w-11 sm:h-11 shrink-0"
     >
       <circle cx="24" cy="24" r="22" fill="#0B382A" stroke="#F59E0B" strokeWidth="2" />
       <circle
@@ -27,6 +27,7 @@ function BotanicalCrestSeal() {
         stroke="#A7D4BE"
         strokeWidth="1"
         strokeDasharray="2.5 2.5"
+        className="animate-crest-halo"
       />
       {/* Stylized tomato fruit + botanical calyx */}
       <circle cx="24" cy="26.5" r="9.5" fill="#FDFCF8" fillOpacity="0.14" stroke="#FDFCF8" strokeWidth="1.8" />
@@ -97,80 +98,100 @@ export function PortalHeader() {
             'radial-gradient(circle at 86% 18%, rgba(254, 243, 199, 0.14) 0%, transparent 45%), linear-gradient(115deg, #124E3B 0%, #0D3F2F 62%, #0B382A 100%)',
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
+        {/* Subtle agronomic terrace contour SVG watermark inside header */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 600 90"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 w-full h-full opacity-[0.07]"
+          fill="none"
+        >
+          <path d="M-20 75 Q140 20 310 58 T620 26" stroke="#A7D4BE" strokeWidth="1.5" />
+          <path d="M-20 88 Q160 38 330 70 T620 42" stroke="#FDE68A" strokeWidth="1" strokeDasharray="4 4" />
+        </svg>
+
+        <div className="relative max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
             <BotanicalCrestSeal />
             <div className="min-w-0">
-              <h1 className="font-display text-lg sm:text-[22px] font-extrabold leading-tight text-white">
+              <h1 className="font-display text-[15px] sm:text-[22px] font-extrabold leading-tight text-white">
                 {t.portal.title}
               </h1>
-              <p className="text-xs text-[#D8EFE4] mt-0.5 truncate">{t.portal.govRibbon}</p>
+              <p className="hidden sm:block text-xs text-[#D8EFE4] mt-0.5 truncate">
+                {t.portal.govRibbon}
+              </p>
             </div>
           </div>
 
           {/* Right Utility Cluster: Connection Status + Language + Audio */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
             <span
               role="status"
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border text-[11px] sm:text-xs font-bold ${
                 backendOnline
                   ? 'bg-[#E4F2EB] text-[#0B382A] border-[#86EFAC]'
                   : 'bg-[#FEF3C7] text-[#854D0E] border-[#F59E0B]'
               }`}
             >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  backendOnline ? 'bg-[#138808]' : 'bg-[#D97706]'
-                }`}
-                aria-hidden="true"
-              />
+              <span className="relative flex w-2 h-2" aria-hidden="true">
+                {backendOnline && (
+                  <span className="animate-status-ring absolute inset-0 rounded-full bg-[#138808]" />
+                )}
+                <span
+                  className={`relative inline-flex w-2 h-2 rounded-full ${
+                    backendOnline ? 'bg-[#138808]' : 'bg-[#D97706]'
+                  }`}
+                />
+              </span>
               {backendOnline ? t.portal.apiOnline : t.portal.apiOffline}
             </span>
 
-            <div
-              role="group"
-              aria-label="Language"
-              className="inline-flex rounded-lg border border-white/20 bg-[#0B382A] p-0.5"
-            >
-              {LANGUAGES.map((lang) => {
-                const active = language === lang;
-                return (
-                  <button
-                    key={lang}
-                    type="button"
-                    onClick={() => setLanguage(lang)}
-                    aria-pressed={active}
-                    className={`min-h-9 px-2.5 rounded-md text-xs font-bold cursor-pointer press-tactile ${
-                      active
-                        ? 'bg-[#FDFCF8] text-[#124E3B] shadow-xs'
-                        : 'text-[#D8EFE4] hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {t.languageNames[lang]}
-                  </button>
-                );
-              })}
-            </div>
+            <div className="flex items-center gap-1.5">
+              <div
+                role="group"
+                aria-label="Language"
+                className="inline-flex rounded-lg border border-white/20 bg-[#0B382A] p-0.5"
+              >
+                {LANGUAGES.map((lang) => {
+                  const active = language === lang;
+                  return (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setLanguage(lang)}
+                      aria-pressed={active}
+                      className={`min-h-8 sm:min-h-9 px-2.5 rounded-md text-xs font-bold cursor-pointer press-tactile ${
+                        active
+                          ? 'bg-[#FDFCF8] text-[#124E3B] shadow-xs'
+                          : 'text-[#D8EFE4] hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {t.languageNames[lang]}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <button
-              type="button"
-              onClick={handleToggleAudio}
-              aria-label={audioEnabled ? 'Mute audio' : 'Enable audio'}
-              aria-pressed={!audioEnabled}
-              className="min-h-9 min-w-9 px-2.5 rounded-lg border border-white/20 bg-[#0B382A] text-white inline-flex items-center justify-center hover:bg-white/15 cursor-pointer press-tactile"
-            >
-              {audioEnabled ? (
-                <Volume2 className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4" aria-hidden="true" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={handleToggleAudio}
+                aria-label={audioEnabled ? 'Mute audio' : 'Enable audio'}
+                aria-pressed={!audioEnabled}
+                className="min-h-8 min-w-8 sm:min-h-9 sm:min-w-9 px-2.5 rounded-lg border border-white/20 bg-[#0B382A] text-white inline-flex items-center justify-center hover:bg-white/15 cursor-pointer press-tactile"
+              >
+                {audioEnabled ? (
+                  <Volume2 className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Unified Segmented Navigation + Live Pattern Reference Strip */}
-      <nav aria-label="Portal Sections" className="bg-[#FAF8F2]">
+      {/* Desktop Segmented Navigation + Live Pattern Reference Strip (mobile uses bottom thumb dock) */}
+      <nav aria-label="Portal Sections" className="hidden md:block bg-[#FAF8F2]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFECE2] border border-[#D6D3C4]">
             <button

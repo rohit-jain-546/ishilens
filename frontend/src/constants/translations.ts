@@ -47,14 +47,6 @@ export interface TranslationBundle {
     insecureNotice: string;
     speakResult: string;
     openDashboard: string;
-    visionLabel: string;
-    normalMode: string;
-    deuteranopiaMode: string;
-    protanopiaMode: string;
-    grayscaleMode: string;
-    marketLabel: string;
-    localMandi: string;
-    longDistance: string;
     patternLegendTitle: string;
     patternRipeName: string;
     patternNearName: string;
@@ -170,14 +162,6 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
         'Camera preview requires HTTPS or localhost. Use Upload Photo or Demo Picture below.',
       speakResult: 'Speak Result',
       openDashboard: 'View Chart Dashboard',
-      visionLabel: 'Vision Check',
-      normalMode: 'Normal',
-      deuteranopiaMode: 'Deuteranopia',
-      protanopiaMode: 'Protanopia',
-      grayscaleMode: 'Grayscale',
-      marketLabel: 'Market Goal',
-      localMandi: 'Local Mandi',
-      longDistance: 'Long-Distance Ship',
       patternLegendTitle: 'Pattern Identification Key',
       patternRipeName: 'Criss-Cross Grid',
       patternNearName: 'Slanting Lines',
@@ -332,14 +316,6 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       insecureNotice: 'कैमरा के लिए HTTPS या localhost आवश्यक है। नीचे फोटो अपलोड या डेमो फोटो उपयोग करें।',
       speakResult: 'परिणाम सुनें',
       openDashboard: 'चार्ट डैशबोर्ड देखें',
-      visionLabel: 'दृष्टि जांच',
-      normalMode: 'सामान्य',
-      deuteranopiaMode: 'ड्यूटेरानोपिया',
-      protanopiaMode: 'प्रोटानोपिया',
-      grayscaleMode: 'ग्रेस्केल',
-      marketLabel: 'बाज़ार लक्ष्य',
-      localMandi: 'स्थानीय मंडी',
-      longDistance: 'लंबी दूरी ढुलाई',
       patternLegendTitle: 'पैटर्न पहचान कुंजी',
       patternRipeName: 'क्रिस-क्रॉस ग्रिड',
       patternNearName: 'तिरछी रेखाएं',
@@ -494,14 +470,6 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       insecureNotice: 'କ୍ୟାମେରା ପାଇଁ HTTPS କିମ୍ବା localhost ଦରକାର। ତଳେ ଅପଲୋଡ୍ କିମ୍ବା ଡେମୋ ବ୍ୟବହାର କରନ୍ତୁ।',
       speakResult: 'ଫଳାଫଳ ଶୁଣନ୍ତୁ',
       openDashboard: 'ଚାର୍ଟ ଡ୍ୟାଶବୋର୍ଡ ଦେଖନ୍ତୁ',
-      visionLabel: 'ଭିଜନ୍ ଯାଞ୍ଚ',
-      normalMode: 'ସାଧାରଣ',
-      deuteranopiaMode: 'ଡ୍ୟୁଟେରାନୋପିଆ',
-      protanopiaMode: 'ପ୍ରୋଟାନୋପିଆ',
-      grayscaleMode: 'ଗ୍ରେସ୍କେଲ୍',
-      marketLabel: 'ବଜାର ଲକ୍ଷ୍ୟ',
-      localMandi: 'ସ୍ଥାନୀୟ ମଣ୍ଡି',
-      longDistance: 'ଦୂର ପଠାଣ',
       patternLegendTitle: 'ପ୍ୟାଟର୍ଣ୍ଣ ଚିହ୍ନଟ ସୂଚୀ',
       patternRipeName: 'କ୍ରିସ୍-କ୍ରସ୍ ଗ୍ରିଡ୍',
       patternNearName: 'ତେରଛା ଗାର',

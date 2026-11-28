@@ -20,7 +20,6 @@ export type PatternType =
 export type ScanMode = 'tomato' | 'leaf' | 'both';
 export type AppLanguage = 'en-IN' | 'hi-IN' | 'or-IN';
 export type MarketGoal = 'local_mandi' | 'long_distance';
-export type VisionSimMode = 'normal' | 'deuteranopia' | 'protanopia' | 'grayscale';
 export type AppScreen = 'scanner' | 'dashboard';
 export type LightingTone = 'bright' | 'dark';
 export type ScanSource = 'camera' | 'upload' | 'demo';

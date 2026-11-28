@@ -44,14 +44,20 @@ function buildWaffleCells(ripePct: number, nearPct: number, total: number): Waff
   ];
 }
 
+function sanitizeCsvCell(raw: string | number): string {
+  const str = String(raw);
+  const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
 function downloadBatchesCsv(records: ScanBatchRecord[]) {
   if (records.length === 0) return;
   const header = 'Batch Title,Source,Timestamp,Total Tomatoes,Ripe Count,Ripe %,Nearly Ripe Count,Nearly Ripe %,Unripe Count,Unripe %';
   const lines = records.map((b) =>
     [
-      `"${b.title.replace(/"/g, '""')}"`,
-      b.source,
-      b.timestampIso,
+      sanitizeCsvCell(b.title),
+      sanitizeCsvCell(b.source),
+      sanitizeCsvCell(b.timestampIso),
       b.stats.totalTomatoes,
       b.stats.ripeCount,
       b.stats.ripePercent.toFixed(1),
@@ -66,8 +72,11 @@ function downloadBatchesCsv(records: ScanBatchRecord[]) {
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = 'ishilens-harvest-batches.csv';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function HarvestDashboardScreen() {
@@ -103,9 +112,6 @@ export function HarvestDashboardScreen() {
     pushFrameResult({
       detections: processed.detections,
       summary: processed.summary,
-      inferenceMs: frame.inference_ms,
-      lightingWarning: frame.lighting_warning,
-      lightingTone: sample.lightingTone,
     });
 
     const record: ScanBatchRecord = {
@@ -270,10 +276,10 @@ export function HarvestDashboardScreen() {
   ];
 
   return (
-    <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-panel-reveal">
+    <main id="main-content" className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Header Banner */}
       <section
-        className="rounded-2xl border border-[#D6D3C4] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+        className="animate-panel-reveal relative overflow-hidden rounded-2xl border border-[#D6D3C4] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
         style={{
           background: 'linear-gradient(125deg, #FFFFFF 0%, #FAFBF7 58%, #EBF4EE 100%)',
           boxShadow:
@@ -281,11 +287,11 @@ export function HarvestDashboardScreen() {
         }}
       >
         <div>
-          <h2 className="font-display text-2xl sm:text-[28px] font-extrabold text-[#124E3B]">
+          <h2 className="font-display text-xl sm:text-[28px] font-extrabold text-[#124E3B]">
             {t.dashboard.title}
           </h2>
-          <p className="text-sm text-[#516159] mt-1 prose-measure">{t.dashboard.subtitle}</p>
-          <p className="text-xs font-bold text-[#2E3D36] mt-2.5">
+          <p className="text-xs sm:text-sm text-[#516159] mt-1 prose-measure">{t.dashboard.subtitle}</p>
+          <p className="text-xs font-bold text-[#2E3D36] mt-2">
             Active Batch: <span className="text-[#124E3B]">{currentBatch.title}</span> (
             {sourceLabel(currentBatch.source)} ·{' '}
             {new Date(currentBatch.timestampIso).toLocaleTimeString([], {
@@ -295,34 +301,37 @@ export function HarvestDashboardScreen() {
             )
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setScreen('scanner')}
-            className="min-h-11 px-4 rounded-xl bg-[#124E3B] hover:bg-[#0B382A] text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer press-tactile"
+            className="min-h-11 px-3.5 sm:px-4 py-2 rounded-xl bg-[#124E3B] hover:bg-[#0B382A] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 leading-snug text-center sm:whitespace-nowrap cursor-pointer press-tactile"
           >
-            <Camera className="w-4 h-4" aria-hidden="true" />
+            <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t.dashboard.goToScanner}</span>
           </button>
           <button
             type="button"
             onClick={handleLoadFloorDemo}
-            className="min-h-11 px-4 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer press-tactile"
+            className="min-h-11 px-3.5 sm:px-4 py-2 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 leading-snug text-center sm:whitespace-nowrap cursor-pointer press-tactile"
           >
-            <FlaskConical className="w-4 h-4" aria-hidden="true" />
+            <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t.dashboard.runFloorDemo}</span>
           </button>
         </div>
       </section>
 
-      {/* 4 KPI Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-numeric">
-        <div className="bg-[#E4F2EB] border border-[#A7D4BE] rounded-2xl p-4 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wide text-[#0B382A]">
+      {/* 4 KPI Cards (2x2 Grid on Mobile, 4-Across on Desktop) */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 font-numeric">
+        <div
+          style={{ ['--stagger-delay' as string]: '0ms' }}
+          className="animate-tile-stagger bg-[#E4F2EB] border border-[#A7D4BE] rounded-2xl p-3.5 sm:p-4 shadow-xs"
+        >
+          <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-[#0B382A]">
             {t.batch.totalLabel}
           </p>
-          <p className="text-3xl font-bold text-[#124E3B] mt-1.5">{stats.totalTomatoes}</p>
-          <p className="text-xs font-semibold text-[#2E3D36] mt-1">
+          <p className="text-2xl sm:text-3xl font-bold text-[#124E3B] mt-1 sm:mt-1.5">{stats.totalTomatoes}</p>
+          <p className="text-[11px] sm:text-xs font-semibold text-[#2E3D36] mt-1">
             {stats.totalTomatoes > 0 ? '100.0% graded batch' : '0 graded'}
           </p>
         </div>
@@ -332,15 +341,21 @@ export function HarvestDashboardScreen() {
             backgroundColor: STATE_THEMES.ripe.badgeBgHex,
             borderColor: STATE_THEMES.ripe.badgeBorderHex,
             color: STATE_THEMES.ripe.badgeInkHex,
+            ['--stagger-delay' as string]: '35ms',
           }}
-          className="border rounded-2xl p-4 shadow-xs"
+          className="animate-tile-stagger hover-lift-surface relative overflow-hidden border rounded-2xl p-3.5 sm:p-4 shadow-xs"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase">{t.batch.ripeLabel}</span>
-            <PatternIcon pattern="criss_cross_grid" size={20} />
+          <PatternIcon
+            pattern="criss_cross_grid"
+            size={64}
+            className="pointer-events-none absolute -right-2.5 -bottom-2.5 opacity-[0.09]"
+          />
+          <div className="relative flex items-center justify-between gap-1">
+            <span className="text-[11px] sm:text-xs font-bold uppercase leading-tight">{t.batch.ripeLabel}</span>
+            <PatternIcon pattern="criss_cross_grid" size={18} className="hover-lift-target" />
           </div>
-          <p className="text-3xl font-bold mt-1.5">{stats.ripePercent.toFixed(1)}%</p>
-          <p className="text-xs font-bold mt-1">
+          <p className="relative text-2xl sm:text-3xl font-bold mt-1 sm:mt-1.5">{stats.ripePercent.toFixed(1)}%</p>
+          <p className="relative text-[11px] sm:text-xs font-bold mt-1">
             {stats.ripeCount} / {stats.totalTomatoes} · {t.scanner.patternRipeName}
           </p>
         </div>
@@ -350,15 +365,21 @@ export function HarvestDashboardScreen() {
             backgroundColor: STATE_THEMES.near_ripe.badgeBgHex,
             borderColor: STATE_THEMES.near_ripe.badgeBorderHex,
             color: STATE_THEMES.near_ripe.badgeInkHex,
+            ['--stagger-delay' as string]: '65ms',
           }}
-          className="border rounded-2xl p-4 shadow-xs"
+          className="animate-tile-stagger hover-lift-surface relative overflow-hidden border rounded-2xl p-3.5 sm:p-4 shadow-xs"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase">{t.batch.nearRipeLabel}</span>
-            <PatternIcon pattern="slanting_lines" size={20} />
+          <PatternIcon
+            pattern="slanting_lines"
+            size={64}
+            className="pointer-events-none absolute -right-2.5 -bottom-2.5 opacity-[0.09]"
+          />
+          <div className="relative flex items-center justify-between gap-1">
+            <span className="text-[11px] sm:text-xs font-bold uppercase leading-tight">{t.batch.nearRipeLabel}</span>
+            <PatternIcon pattern="slanting_lines" size={18} className="hover-lift-target" />
           </div>
-          <p className="text-3xl font-bold mt-1.5">{stats.nearRipePercent.toFixed(1)}%</p>
-          <p className="text-xs font-bold mt-1">
+          <p className="relative text-2xl sm:text-3xl font-bold mt-1 sm:mt-1.5">{stats.nearRipePercent.toFixed(1)}%</p>
+          <p className="relative text-[11px] sm:text-xs font-bold mt-1">
             {stats.nearRipeCount} / {stats.totalTomatoes} · {t.scanner.patternNearName}
           </p>
         </div>
@@ -368,22 +389,28 @@ export function HarvestDashboardScreen() {
             backgroundColor: STATE_THEMES.unripe.badgeBgHex,
             borderColor: STATE_THEMES.unripe.badgeBorderHex,
             color: STATE_THEMES.unripe.badgeInkHex,
+            ['--stagger-delay' as string]: '90ms',
           }}
-          className="border rounded-2xl p-4 shadow-xs"
+          className="animate-tile-stagger hover-lift-surface relative overflow-hidden border rounded-2xl p-3.5 sm:p-4 shadow-xs"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase">{t.batch.unripeLabel}</span>
-            <PatternIcon pattern="polka_dots" size={20} />
+          <PatternIcon
+            pattern="polka_dots"
+            size={64}
+            className="pointer-events-none absolute -right-2.5 -bottom-2.5 opacity-[0.09]"
+          />
+          <div className="relative flex items-center justify-between gap-1">
+            <span className="text-[11px] sm:text-xs font-bold uppercase leading-tight">{t.batch.unripeLabel}</span>
+            <PatternIcon pattern="polka_dots" size={18} className="hover-lift-target" />
           </div>
-          <p className="text-3xl font-bold mt-1.5">{stats.unripePercent.toFixed(1)}%</p>
-          <p className="text-xs font-bold mt-1">
+          <p className="relative text-2xl sm:text-3xl font-bold mt-1 sm:mt-1.5">{stats.unripePercent.toFixed(1)}%</p>
+          <p className="relative text-[11px] sm:text-xs font-bold mt-1">
             {stats.unripeCount} / {stats.totalTomatoes} · {t.scanner.patternUnripeName}
           </p>
         </div>
       </section>
 
       {/* Farmer Crate Sorting & Dispatch Plan */}
-      <section className="field-card rounded-2xl p-5 space-y-4">
+      <section className="field-card rounded-2xl p-4 sm:p-5 space-y-3.5 sm:space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <PackageCheck className="w-5 h-5 text-[#124E3B]" aria-hidden="true" />
@@ -392,7 +419,7 @@ export function HarvestDashboardScreen() {
             </h3>
           </div>
           {dispatchVerdict && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E4F2EB] border border-[#A7D4BE] text-xs font-bold text-[#0B382A]">
+            <div className="animate-verdict-arrive inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E4F2EB] border border-[#A7D4BE] text-xs font-bold text-[#0B382A]">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{dispatchVerdict}</span>
             </div>
@@ -408,20 +435,25 @@ export function HarvestDashboardScreen() {
                 borderColor: crate.theme.badgeBorderHex,
                 color: crate.theme.badgeInkHex,
               }}
-              className="border rounded-xl p-4 flex flex-col justify-between gap-3"
+              className="hover-lift-surface relative overflow-hidden border rounded-xl p-4 flex flex-col justify-between gap-3"
             >
-              <div className="flex items-start justify-between gap-2">
+              <PatternIcon
+                pattern={crate.pattern}
+                size={74}
+                className="pointer-events-none absolute -right-3 -bottom-3 opacity-[0.07]"
+              />
+              <div className="relative flex items-start justify-between gap-2">
                 <div>
                   <p className="text-sm font-bold leading-snug">{crate.title}</p>
                   <p className="text-xs font-semibold opacity-90 mt-0.5">{crate.patternName}</p>
                 </div>
-                <PatternIcon pattern={crate.pattern} size={24} />
+                <PatternIcon pattern={crate.pattern} size={24} className="hover-lift-target" />
               </div>
-              <div className="flex items-baseline justify-between pt-2 border-t border-black/10 font-numeric">
+              <div className="relative flex flex-wrap items-baseline justify-between gap-2 pt-2 border-t border-black/10 font-numeric">
                 <span className="text-2xl font-bold">
                   {crate.count} <span className="text-xs font-semibold">({crate.pct.toFixed(1)}%)</span>
                 </span>
-                <span className="text-xs font-bold">{crate.action}</span>
+                <span className="text-xs font-bold leading-snug">{crate.action}</span>
               </div>
             </div>
           ))}
@@ -429,34 +461,43 @@ export function HarvestDashboardScreen() {
       </section>
 
       {/* Charts Section: Donut + Bar Chart + 100-Unit Accessible Field Waffle Grid */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* 1. Donut Chart with Centered Total & Non-Clipping Labels */}
-        <div className="field-card rounded-2xl p-5 flex flex-col justify-between space-y-3">
+        <div className="field-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
           <h3 className="font-display text-lg font-bold text-[#124E3B]">
             {t.dashboard.pieChartTitle}
           </h3>
 
-          <div className="relative w-full h-64" data-testid="dashboard-pie-chart">
+          <div className="relative w-full h-56 sm:h-64" data-testid="dashboard-pie-chart">
             {pieData.length > 0 ? (
               <>
-                <ResponsiveContainer width="100%" height="100%" minWidth={220} minHeight={220}>
-                  <PieChart>
+                <ResponsiveContainer width="100%" height="100%" minWidth={180} minHeight={200}>
+                  <PieChart margin={{ top: 10, right: 16, bottom: 10, left: 16 }}>
                     <Pie
                       data={pieData}
                       dataKey="value"
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      innerRadius={48}
-                      outerRadius={76}
+                      innerRadius={42}
+                      outerRadius={66}
                       paddingAngle={3}
+                      labelLine={{ strokeWidth: 1 }}
                       label={({ value }) => `${Number(value).toFixed(1)}%`}
                     >
                       {pieData.map((entry, idx) => (
                         <Cell key={idx} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(val) => `${Number(val).toFixed(1)}%`} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#FDFCF8',
+                        borderColor: '#D6D3C4',
+                        borderRadius: '12px',
+                        fontSize: '12px',
+                      }}
+                      formatter={(val) => `${Number(val).toFixed(1)}%`}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center font-numeric">
@@ -490,30 +531,37 @@ export function HarvestDashboardScreen() {
         </div>
 
         {/* 2. Bar Chart of Graded Counts with Direct Data Labels */}
-        <div className="field-card rounded-2xl p-5 flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        <div className="field-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-lg font-bold text-[#124E3B]">
               {t.dashboard.barChartTitle}
             </h3>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#E4F2EB] text-[#124E3B] text-xs font-bold font-numeric">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#E4F2EB] text-[#124E3B] text-xs font-bold font-numeric whitespace-nowrap">
               {t.batch.totalLabel}: {stats.totalTomatoes}
             </span>
           </div>
 
-          <div className="w-full h-64" data-testid="dashboard-bar-chart">
-            <ResponsiveContainer width="100%" height="100%" minWidth={220} minHeight={220}>
-              <BarChart data={barData} margin={{ top: 24, right: 16, left: -12, bottom: 16 }}>
+          <div className="w-full h-56 sm:h-64" data-testid="dashboard-bar-chart">
+            <ResponsiveContainer width="100%" height="100%" minWidth={180} minHeight={200}>
+              <BarChart data={barData} margin={{ top: 24, right: 12, left: -16, bottom: 12 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E5E2D6" vertical={false} />
                 <XAxis
                   dataKey="category"
-                  tick={{ fontSize: 11, fill: '#111C17', fontWeight: 600 }}
+                  tick={{ fontSize: 10, fill: '#111C17', fontWeight: 600 }}
                   interval={0}
                 />
                 <YAxis
                   allowDecimals={false}
                   tick={{ fontSize: 11, fill: '#516159' }}
                 />
-                <Tooltip />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#FDFCF8',
+                    borderColor: '#D6D3C4',
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                  }}
+                />
                 <Bar dataKey="count" name={t.batch.countCol} radius={[8, 8, 0, 0]} maxBarSize={56}>
                   <LabelList
                     dataKey="count"
@@ -530,7 +578,7 @@ export function HarvestDashboardScreen() {
         </div>
 
         {/* 3. Accessible 100-Unit Field Waffle Grid (1 Square = 1%) */}
-        <div className="field-card rounded-2xl p-5 flex flex-col justify-between space-y-3">
+        <div className="field-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
           <div>
             <h3 className="font-display text-lg font-bold text-[#124E3B]">
               {t.dashboard.waffleTitle}
@@ -540,7 +588,7 @@ export function HarvestDashboardScreen() {
 
           <div
             data-testid="dashboard-waffle-grid"
-            className="grid grid-cols-10 gap-1.5 p-3 rounded-xl bg-[#FAF8F2] border border-[#D6D3C4]"
+            className="grid grid-cols-10 gap-1 sm:gap-1.5 p-2.5 sm:p-3 rounded-xl bg-[#FAF8F2] border border-[#D6D3C4] max-w-[296px] sm:max-w-none mx-auto w-full"
             role="img"
             aria-label={`${t.batch.ripeLabel} ${stats.ripePercent.toFixed(1)}%, ${t.batch.nearRipeLabel} ${stats.nearRipePercent.toFixed(1)}%, ${t.batch.unripeLabel} ${stats.unripePercent.toFixed(1)}%`}
           >
@@ -559,13 +607,14 @@ export function HarvestDashboardScreen() {
                   : 'radial-gradient(rgba(255,255,255,0.45) 1.5px, transparent 1.5px)';
               return (
                 <div
-                  key={idx}
+                  key={`${currentBatch.id}-${idx}`}
                   style={{
                     backgroundColor: bg,
                     backgroundImage: patternCss,
                     backgroundSize: tone === 'unripe' ? '6px 6px' : undefined,
+                    ['--cell-idx' as string]: idx,
                   }}
-                  className="aspect-square rounded-[3px]"
+                  className="animate-waffle-cell aspect-square rounded-[3px]"
                 />
               );
             })}
@@ -590,18 +639,26 @@ export function HarvestDashboardScreen() {
 
       {/* Multi-Batch Percentage Comparison Chart when >= 2 distinct batches recorded */}
       {batchCompareData.length >= 2 && (
-        <section className="field-card rounded-2xl p-5 space-y-3">
+        <section className="field-card rounded-2xl p-4 sm:p-5 space-y-3">
           <h3 className="font-display text-lg font-bold text-[#124E3B]">
             Batch-to-Batch Percentage Comparison (%)
           </h3>
-          <div className="w-full h-64">
-            <ResponsiveContainer width="100%" height="100%" minWidth={240} minHeight={220}>
-              <BarChart data={batchCompareData} margin={{ top: 10, right: 16, left: -8, bottom: 8 }}>
+          <div className="w-full h-56 sm:h-64">
+            <ResponsiveContainer width="100%" height="100%" minWidth={180} minHeight={200}>
+              <BarChart data={batchCompareData} margin={{ top: 10, right: 12, left: -12, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E5E2D6" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#111C17' }} />
-                <YAxis unit="%" domain={[0, 100]} tick={{ fontSize: 12, fill: '#516159' }} />
-                <Tooltip formatter={(val) => `${Number(val).toFixed(1)}%`} />
-                <Legend />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#111C17' }} />
+                <YAxis unit="%" domain={[0, 100]} tick={{ fontSize: 11, fill: '#516159' }} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#FDFCF8',
+                    borderColor: '#D6D3C4',
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                  }}
+                  formatter={(val) => `${Number(val).toFixed(1)}%`}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Bar
                   dataKey="ripe"
                   stackId="a"
@@ -629,12 +686,12 @@ export function HarvestDashboardScreen() {
         </section>
       )}
 
-      {/* Percentage Calculation Table */}
-      <section className="field-card rounded-2xl p-5 space-y-3">
+      {/* Percentage Calculation Table (Responsive Card Rows on Mobile, Spreadsheet Columns on Desktop) */}
+      <section className="field-card rounded-2xl p-4 sm:p-5 space-y-3">
         <h3 className="font-display text-lg font-bold text-[#124E3B]">{t.batch.title}</h3>
-        <div className="overflow-x-auto border border-[#D6D3C4] rounded-xl">
-          <table className="w-full text-left border-collapse text-sm tabular-nums">
-            <thead>
+        <div className="border border-[#D6D3C4] rounded-xl overflow-hidden">
+          <table className="block sm:table w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
+            <thead className="sr-only sm:table-header-group">
               <tr className="bg-[#EFECE2] text-[#111C17] border-b border-[#D6D3C4]">
                 <th className="py-2.5 px-3 font-bold">{t.batch.categoryCol}</th>
                 <th className="py-2.5 px-3 font-bold">{t.batch.patternCol}</th>
@@ -643,10 +700,17 @@ export function HarvestDashboardScreen() {
                 <th className="py-2.5 px-3 font-bold text-right">{t.batch.percentCol}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E2D6]">
-              <tr className="bg-white">
-                <td className="py-2.5 px-3 font-bold">{t.batch.ripeLabel}</td>
-                <td className="py-2.5 px-3">
+            <tbody className="block sm:table-row-group divide-y divide-[#E5E2D6]">
+              <tr className="grid grid-cols-[1fr_auto_auto] gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:p-0 bg-white sm:table-row">
+                <td className="sm:py-2.5 sm:px-3 font-bold sm:table-cell">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="sm:hidden" style={{ color: STATE_THEMES.ripe.badgeInkHex }}>
+                      <PatternIcon pattern="criss_cross_grid" size={16} />
+                    </span>
+                    <span>{t.batch.ripeLabel}</span>
+                  </span>
+                </td>
+                <td className="hidden sm:table-cell py-2.5 px-3">
                   <span className="inline-flex items-center gap-2">
                     <span style={{ color: STATE_THEMES.ripe.badgeInkHex }}>
                       <PatternIcon pattern="criss_cross_grid" size={18} />
@@ -654,17 +718,26 @@ export function HarvestDashboardScreen() {
                     {t.scanner.patternRipeName}
                   </span>
                 </td>
-                <td className="py-2.5 px-3 text-right font-bold font-numeric">{stats.ripeCount}</td>
-                <td className="py-2.5 px-3 font-mono text-xs text-[#2E3D36]">
+                <td className="sm:py-2.5 sm:px-3 text-right font-bold font-numeric sm:table-cell">
+                  {stats.ripeCount}
+                </td>
+                <td className="order-last col-span-3 sm:order-none bg-[#FAF8F2] sm:bg-transparent px-2 py-1 sm:py-2.5 sm:px-3 rounded sm:rounded-none font-mono text-[11px] sm:text-xs text-[#2E3D36] sm:table-cell">
                   {formatPercentFormula(stats.ripeCount, stats.totalTomatoes)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-bold font-numeric">
+                <td className="sm:py-2.5 sm:px-3 text-right font-bold font-numeric sm:table-cell">
                   {stats.ripePercent.toFixed(1)}%
                 </td>
               </tr>
-              <tr className="bg-white">
-                <td className="py-2.5 px-3 font-bold">{t.batch.nearRipeLabel}</td>
-                <td className="py-2.5 px-3">
+              <tr className="grid grid-cols-[1fr_auto_auto] gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:p-0 bg-white sm:table-row">
+                <td className="sm:py-2.5 sm:px-3 font-bold sm:table-cell">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="sm:hidden" style={{ color: STATE_THEMES.near_ripe.badgeInkHex }}>
+                      <PatternIcon pattern="slanting_lines" size={16} />
+                    </span>
+                    <span>{t.batch.nearRipeLabel}</span>
+                  </span>
+                </td>
+                <td className="hidden sm:table-cell py-2.5 px-3">
                   <span className="inline-flex items-center gap-2">
                     <span style={{ color: STATE_THEMES.near_ripe.badgeInkHex }}>
                       <PatternIcon pattern="slanting_lines" size={18} />
@@ -672,19 +745,26 @@ export function HarvestDashboardScreen() {
                     {t.scanner.patternNearName}
                   </span>
                 </td>
-                <td className="py-2.5 px-3 text-right font-bold font-numeric">
+                <td className="sm:py-2.5 sm:px-3 text-right font-bold font-numeric sm:table-cell">
                   {stats.nearRipeCount}
                 </td>
-                <td className="py-2.5 px-3 font-mono text-xs text-[#2E3D36]">
+                <td className="order-last col-span-3 sm:order-none bg-[#FAF8F2] sm:bg-transparent px-2 py-1 sm:py-2.5 sm:px-3 rounded sm:rounded-none font-mono text-[11px] sm:text-xs text-[#2E3D36] sm:table-cell">
                   {formatPercentFormula(stats.nearRipeCount, stats.totalTomatoes)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-bold font-numeric">
+                <td className="sm:py-2.5 sm:px-3 text-right font-bold font-numeric sm:table-cell">
                   {stats.nearRipePercent.toFixed(1)}%
                 </td>
               </tr>
-              <tr className="bg-white">
-                <td className="py-2.5 px-3 font-bold">{t.batch.unripeLabel}</td>
-                <td className="py-2.5 px-3">
+              <tr className="grid grid-cols-[1fr_auto_auto] gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:p-0 bg-white sm:table-row">
+                <td className="sm:py-2.5 sm:px-3 font-bold sm:table-cell">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="sm:hidden" style={{ color: STATE_THEMES.unripe.badgeInkHex }}>
+                      <PatternIcon pattern="polka_dots" size={16} />
+                    </span>
+                    <span>{t.batch.unripeLabel}</span>
+                  </span>
+                </td>
+                <td className="hidden sm:table-cell py-2.5 px-3">
                   <span className="inline-flex items-center gap-2">
                     <span style={{ color: STATE_THEMES.unripe.badgeInkHex }}>
                       <PatternIcon pattern="polka_dots" size={18} />
@@ -692,25 +772,27 @@ export function HarvestDashboardScreen() {
                     {t.scanner.patternUnripeName}
                   </span>
                 </td>
-                <td className="py-2.5 px-3 text-right font-bold font-numeric">
+                <td className="sm:py-2.5 sm:px-3 text-right font-bold font-numeric sm:table-cell">
                   {stats.unripeCount}
                 </td>
-                <td className="py-2.5 px-3 font-mono text-xs text-[#2E3D36]">
+                <td className="order-last col-span-3 sm:order-none bg-[#FAF8F2] sm:bg-transparent px-2 py-1 sm:py-2.5 sm:px-3 rounded sm:rounded-none font-mono text-[11px] sm:text-xs text-[#2E3D36] sm:table-cell">
                   {formatPercentFormula(stats.unripeCount, stats.totalTomatoes)}
                 </td>
-                <td className="py-2.5 px-3 text-right font-bold font-numeric">
+                <td className="sm:py-2.5 sm:px-3 text-right font-bold font-numeric sm:table-cell">
                   {stats.unripePercent.toFixed(1)}%
                 </td>
               </tr>
-              <tr className="bg-[#FAF8F2] font-bold text-[#124E3B]">
-                <td className="py-2.5 px-3" colSpan={2}>
+              <tr className="grid grid-cols-[1fr_auto_auto] gap-x-2.5 gap-y-1 px-3 py-2.5 sm:p-0 bg-[#FAF8F2] font-bold text-[#124E3B] sm:table-row">
+                <td className="sm:py-2.5 sm:px-3 sm:table-cell" colSpan={2}>
                   {t.batch.totalLabel}
                 </td>
-                <td className="py-2.5 px-3 text-right font-numeric">{stats.totalTomatoes}</td>
-                <td className="py-2.5 px-3 font-mono text-xs">
+                <td className="sm:py-2.5 sm:px-3 text-right font-numeric sm:table-cell">
+                  {stats.totalTomatoes}
+                </td>
+                <td className="order-last col-span-3 sm:order-none sm:py-2.5 sm:px-3 font-mono text-[11px] sm:text-xs sm:table-cell">
                   {stats.totalTomatoes} / {stats.totalTomatoes} × 100
                 </td>
-                <td className="py-2.5 px-3 text-right font-numeric">
+                <td className="sm:py-2.5 sm:px-3 text-right font-numeric sm:table-cell">
                   {stats.totalTomatoes > 0 ? '100.0%' : '0.0%'}
                 </td>
               </tr>
@@ -720,16 +802,16 @@ export function HarvestDashboardScreen() {
       </section>
 
       {/* Scanned Batch History Table + CSV Export */}
-      <section className="field-card rounded-2xl p-5 space-y-3">
+      <section className="field-card rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-lg font-bold text-[#124E3B]">
             {t.dashboard.historyTitle}
           </h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => downloadBatchesCsv(batchHistory)}
-              className="min-h-9 px-3 rounded-lg border border-[#A7D4BE] bg-[#E4F2EB] hover:bg-[#D4EBD9] text-xs font-bold text-[#124E3B] inline-flex items-center gap-1.5 cursor-pointer press-tactile"
+              className="min-h-10 sm:min-h-9 px-3 rounded-lg border border-[#A7D4BE] bg-[#E4F2EB] hover:bg-[#D4EBD9] text-xs font-bold text-[#124E3B] inline-flex items-center gap-1.5 cursor-pointer press-tactile"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.dashboard.exportCsv}</span>
@@ -737,7 +819,7 @@ export function HarvestDashboardScreen() {
             <button
               type="button"
               onClick={clearBatchHistory}
-              className="min-h-9 px-3 rounded-lg border border-[#D6D3C4] hover:bg-[#FEF2F2] hover:border-[#DC2626] text-xs font-bold text-[#516159] hover:text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer press-tactile"
+              className="min-h-10 sm:min-h-9 px-3 rounded-lg border border-[#D6D3C4] hover:bg-[#FEF2F2] hover:border-[#DC2626] text-xs font-bold text-[#516159] hover:text-[#991B1B] inline-flex items-center gap-1.5 cursor-pointer press-tactile"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.dashboard.clearHistory}</span>
@@ -745,9 +827,9 @@ export function HarvestDashboardScreen() {
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-[#D6D3C4] rounded-xl">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
-            <thead>
+        <div className="border border-[#D6D3C4] rounded-xl overflow-hidden">
+          <table className="block sm:table w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
+            <thead className="sr-only sm:table-header-group">
               <tr className="bg-[#EFECE2] text-[#111C17] border-b border-[#D6D3C4]">
                 <th className="py-2.5 px-3 font-bold">{t.dashboard.batchCol}</th>
                 <th className="py-2.5 px-3 font-bold">{t.dashboard.sourceCol}</th>
@@ -758,30 +840,63 @@ export function HarvestDashboardScreen() {
                 <th className="py-2.5 px-3 font-bold text-right">{t.dashboard.actionCol}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E2D6]">
+            <tbody className="block sm:table-row-group divide-y divide-[#E5E2D6]">
               {batchHistory.map((item) => {
                 const isSelected = currentBatch.id === item.id;
                 return (
-                  <tr key={item.id} className={isSelected ? 'bg-[#E4F2EB]' : 'bg-white'}>
-                    <td className="py-2.5 px-3 font-bold text-[#111C17]">{item.title}</td>
-                    <td className="py-2.5 px-3 text-[#516159]">{sourceLabel(item.source)}</td>
-                    <td className="py-2.5 px-3 text-right font-bold font-numeric">
+                  <tr
+                    key={item.id}
+                    className={`grid grid-cols-4 gap-x-2 gap-y-2 px-3 py-3 sm:p-0 sm:table-row ${
+                      isSelected ? 'bg-[#E4F2EB]' : 'bg-white'
+                    }`}
+                  >
+                    <td className="col-span-3 sm:py-2.5 sm:px-3 font-bold text-[#111C17] sm:table-cell">
+                      <span className="block truncate">{item.title}</span>
+                      <span className="sm:hidden inline-block text-[11px] font-semibold text-[#516159]">
+                        {sourceLabel(item.source)}
+                      </span>
+                    </td>
+                    <td className="hidden sm:table-cell py-2.5 px-3 text-[#516159]">
+                      {sourceLabel(item.source)}
+                    </td>
+                    <td className="sm:py-2.5 sm:px-3 sm:text-right font-bold font-numeric sm:table-cell">
+                      <span className="sm:hidden block text-[10px] font-semibold uppercase text-[#516159]">
+                        {t.dashboard.totalCol}
+                      </span>
                       {item.stats.totalTomatoes}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-numeric">
-                      {item.stats.ripeCount} ({item.stats.ripePercent.toFixed(1)}%)
+                    <td className="sm:py-2.5 sm:px-3 sm:text-right font-numeric sm:table-cell">
+                      <span className="sm:hidden block text-[10px] font-semibold uppercase text-[#516159]">
+                        {t.dashboard.ripeCol}
+                      </span>
+                      <span className="sm:hidden">{item.stats.ripePercent.toFixed(1)}%</span>
+                      <span className="hidden sm:inline">
+                        {item.stats.ripeCount} ({item.stats.ripePercent.toFixed(1)}%)
+                      </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-numeric">
-                      {item.stats.nearRipeCount} ({item.stats.nearRipePercent.toFixed(1)}%)
+                    <td className="sm:py-2.5 sm:px-3 sm:text-right font-numeric sm:table-cell">
+                      <span className="sm:hidden block text-[10px] font-semibold uppercase text-[#516159]">
+                        {t.dashboard.nearCol}
+                      </span>
+                      <span className="sm:hidden">{item.stats.nearRipePercent.toFixed(1)}%</span>
+                      <span className="hidden sm:inline">
+                        {item.stats.nearRipeCount} ({item.stats.nearRipePercent.toFixed(1)}%)
+                      </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-numeric">
-                      {item.stats.unripeCount} ({item.stats.unripePercent.toFixed(1)}%)
+                    <td className="sm:py-2.5 sm:px-3 sm:text-right font-numeric sm:table-cell">
+                      <span className="sm:hidden block text-[10px] font-semibold uppercase text-[#516159]">
+                        {t.dashboard.unripeCol}
+                      </span>
+                      <span className="sm:hidden">{item.stats.unripePercent.toFixed(1)}%</span>
+                      <span className="hidden sm:inline">
+                        {item.stats.unripeCount} ({item.stats.unripePercent.toFixed(1)}%)
+                      </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="row-start-1 col-start-4 justify-self-end sm:row-start-auto sm:col-start-auto sm:py-2.5 sm:px-3 sm:text-right sm:table-cell">
                       <button
                         type="button"
                         onClick={() => selectBatchFromHistory(item.id)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer press-tactile ${
+                        className={`min-h-8 px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer press-tactile ${
                           isSelected
                             ? 'bg-[#124E3B] text-white border-[#124E3B]'
                             : 'bg-white text-[#124E3B] border-[#124E3B] hover:bg-[#E4F2EB]'

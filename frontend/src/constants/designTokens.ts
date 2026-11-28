@@ -4,7 +4,6 @@ export const CONFIDENCE_DROP_THRESHOLD = 0.30;
 export const CONFIDENCE_UNCERTAIN_THRESHOLD = 0.55;
 export const IOU_MATCH_THRESHOLD = 0.40;
 export const TEMPORAL_WINDOW_SIZE = 3;
-export const FRAME_BUDGET_MS = 200;
 export const API_TIMEOUT_MS = 2500;
 export const HEALTH_POLL_INTERVAL_MS = 5000;
 export const SPEECH_COOLDOWN_MS = 3000;

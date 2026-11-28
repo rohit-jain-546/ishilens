@@ -1,18 +1,26 @@
 import { create } from 'zustand';
+import { DEMO_SAMPLES } from '../constants/mockSamples';
 import { formatSummaryVoiceCue, getLabelCopy } from '../constants/translations';
 import type {
   AppLanguage,
   AppScreen,
   DetectionBox,
-  LightingTone,
   MarketGoal,
   ScanBatchRecord,
   ScanMode,
   SceneSummary,
-  VisionSimMode,
 } from '../types/detection';
 
 const HISTORY_STORAGE_KEY = 'ishilens_batch_history_v1';
+
+function revokeBatchBlobUrls(records: ScanBatchRecord[]) {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') return;
+  for (const rec of records) {
+    if (rec.imageUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(rec.imageUrl);
+    }
+  }
+}
 
 function loadStoredHistory(): ScanBatchRecord[] {
   if (typeof window === 'undefined' || !window.localStorage) return [];
@@ -47,18 +55,12 @@ interface IshiState {
   demoSandbox: boolean;
   activeSampleIndex: number;
   backendOnline: boolean;
-  lastInferenceMs: number | null;
-  liveFps: number;
-  lightingWarning: boolean;
-  lightingTone: LightingTone;
 
   // Farmer Controls
-  isScanning: boolean;
   scanMode: ScanMode;
   language: AppLanguage;
   marketGoal: MarketGoal;
   audioEnabled: boolean;
-  visionSim: VisionSimMode;
 
   // Active Result & Batch History
   summary: SceneSummary;
@@ -72,19 +74,13 @@ interface IshiState {
   setDemoSandbox: (enabled: boolean) => void;
   setActiveSampleIndex: (index: number) => void;
   setBackendOnline: (online: boolean) => void;
-  setScanning: (scanning: boolean) => void;
   setScanMode: (mode: ScanMode) => void;
   setLanguage: (lang: AppLanguage) => void;
   setMarketGoal: (goal: MarketGoal) => void;
   toggleAudio: () => void;
-  setVisionSim: (mode: VisionSimMode) => void;
   pushFrameResult: (payload: {
     detections: DetectionBox[];
     summary: SceneSummary;
-    inferenceMs: number;
-    lightingWarning: boolean;
-    lightingTone?: LightingTone;
-    liveFps?: number;
   }) => void;
   recordBatchScan: (batch: ScanBatchRecord) => void;
   selectBatchFromHistory: (id: string) => void;
@@ -102,10 +98,6 @@ const EMPTY_SUMMARY: SceneSummary = {
 };
 
 const EMPTY_FRAME_STATE = {
-  lastInferenceMs: null as number | null,
-  liveFps: 0,
-  lightingWarning: false,
-  lightingTone: 'dark' as LightingTone,
   summary: EMPTY_SUMMARY,
   latestDetections: [] as DetectionBox[],
 };
@@ -116,12 +108,10 @@ const INITIAL_STATE = {
   demoSandbox: false,
   activeSampleIndex: 0,
   backendOnline: false,
-  isScanning: false,
   scanMode: 'both' as ScanMode,
   language: 'en-IN' as AppLanguage,
   marketGoal: 'local_mandi' as MarketGoal,
   audioEnabled: true,
-  visionSim: 'normal' as VisionSimMode,
   activeBatch: null as ScanBatchRecord | null,
   ...EMPTY_FRAME_STATE,
 };
@@ -166,8 +156,6 @@ export const useIshiStore = create<IshiState>((set) => ({
   setActiveSampleIndex: (activeSampleIndex) =>
     set({ activeSampleIndex, ...EMPTY_FRAME_STATE }),
   setBackendOnline: (backendOnline) => set({ backendOnline }),
-  setScanning: (isScanning) =>
-    set((s) => (isScanning ? { isScanning } : { ...s, isScanning: false, ...EMPTY_FRAME_STATE })),
   setScanMode: (scanMode) => set({ scanMode }),
   setLanguage: (language) =>
     set((s) => ({
@@ -180,24 +168,12 @@ export const useIshiStore = create<IshiState>((set) => ({
       ...relocalizeFrame(s.latestDetections, s.summary, s.language, marketGoal),
     })),
   toggleAudio: () => set((s) => ({ audioEnabled: !s.audioEnabled })),
-  setVisionSim: (visionSim) => set({ visionSim }),
 
-  pushFrameResult: ({
-    detections,
-    summary,
-    inferenceMs,
-    lightingWarning,
-    lightingTone = 'dark',
-    liveFps,
-  }) =>
-    set((s) => ({
+  pushFrameResult: ({ detections, summary }) =>
+    set({
       latestDetections: detections,
       summary,
-      lastInferenceMs: inferenceMs,
-      lightingWarning,
-      lightingTone,
-      liveFps: liveFps !== undefined ? liveFps : s.liveFps,
-    })),
+    }),
 
   recordBatchScan: (batch) =>
     set((s) => {
@@ -235,17 +211,48 @@ export const useIshiStore = create<IshiState>((set) => ({
 
   selectBatchFromHistory: (id) =>
     set((s) => {
-      const found = s.batchHistory.find((b) => b.id === id) ?? null;
-      return found ? { activeBatch: found } : s;
+      const found = s.batchHistory.find((b) => b.id === id);
+      if (!found) return s;
+
+      const sampleIdx =
+        found.source === 'demo'
+          ? Math.max(0, DEMO_SAMPLES.findIndex((smp) => smp.imageUrl === found.imageUrl))
+          : s.activeSampleIndex;
+
+      const baseSummary: SceneSummary = {
+        ripe_count: found.stats.ripeCount,
+        near_ripe_count: found.stats.nearRipeCount,
+        unripe_count: found.stats.unripeCount,
+        uncertain_count: 0,
+        leaf_alert_count: 0,
+        primary_voice_cue: '',
+      };
+      const localized = relocalizeFrame(found.detections, baseSummary, s.language, s.marketGoal);
+
+      return {
+        activeBatch: found,
+        demoSandbox: found.source === 'demo',
+        activeSampleIndex: sampleIdx,
+        ...localized,
+      };
     }),
 
-  clearBatchHistory: () => {
-    saveStoredHistory([]);
-    set({ batchHistory: [], activeBatch: null });
-  },
+  clearBatchHistory: () =>
+    set((s) => {
+      revokeBatchBlobUrls(s.batchHistory);
+      saveStoredHistory([]);
+      return {
+        batchHistory: [],
+        activeBatch: null,
+        demoSandbox: false,
+        ...EMPTY_FRAME_STATE,
+      };
+    }),
 
-  resetSession: () => {
-    saveStoredHistory([]);
-    set({ ...INITIAL_STATE, batchHistory: [] });
-  },
+  resetSession: () =>
+    set((s) => {
+      revokeBatchBlobUrls(s.batchHistory);
+      saveStoredHistory([]);
+      return { ...INITIAL_STATE, batchHistory: [] };
+    }),
 }));

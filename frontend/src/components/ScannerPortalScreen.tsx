@@ -20,10 +20,9 @@ import {
   releaseCameraStream,
   useCameraStream,
 } from '../hooks/useCameraStream';
-import { downscaleImageFileToJpeg } from '../hooks/useDetectionLoop';
 import { calculateBatchStats, formatPercentFormula } from '../logic/batchAnalytics';
 import { speakCue, triggerHaptic, unlockAudioOnGesture } from '../logic/feedbackEngine';
-import { captureVideoFrameToJpeg } from '../logic/imageCapture';
+import { captureVideoFrameToJpeg, downscaleImageFileToJpeg } from '../logic/imageCapture';
 import { drawDetectionsOverlay } from '../logic/patternRenderer';
 import { createResultProcessor } from '../logic/resultProcessor';
 import { postFrameForDetection } from '../services/apiClient';
@@ -57,11 +56,21 @@ export function ScannerPortalScreen() {
     url: string;
     width: number;
     height: number;
-  } | null>(null);
+  } | null>(() =>
+    !cameraActive && !demoSandbox && activeBatch && activeBatch.source !== 'demo' && activeBatch.imageUrl
+      ? {
+          url: activeBatch.imageUrl,
+          width: activeBatch.imageWidth,
+          height: activeBatch.imageHeight,
+        }
+      : null
+  );
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const nativeCaptureInputRef = useRef<HTMLInputElement | null>(null);
+  const capturedUrlRef = useRef<string | null>(capturedPhoto?.url ?? null);
 
   const streamActive = cameraActive && !demoSandbox && capturedPhoto === null;
   const { errorCode: cameraErrorCode } = useCameraStream(
@@ -73,13 +82,25 @@ export function ScannerPortalScreen() {
   const t = TRANSLATIONS[language];
   const activeSample = DEMO_SAMPLES[activeSampleIndex] ?? DEMO_SAMPLES[0];
 
+  const safeRevokeIfUnreferenced = (url: string | null | undefined) => {
+    if (!url?.startsWith('blob:')) return;
+    const state = useIshiStore.getState();
+    const stillUsed =
+      state.activeBatch?.imageUrl === url || state.batchHistory.some((b) => b.imageUrl === url);
+    if (!stillUsed) {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  useEffect(() => {
+    capturedUrlRef.current = capturedPhoto?.url ?? null;
+  }, [capturedPhoto?.url]);
+
   useEffect(() => {
     return () => {
-      if (capturedPhoto?.url?.startsWith('blob:')) {
-        URL.revokeObjectURL(capturedPhoto.url);
-      }
+      safeRevokeIfUnreferenced(capturedUrlRef.current);
     };
-  }, [capturedPhoto]);
+  }, []);
 
   useEffect(() => {
     const paint = () => {
@@ -133,6 +154,7 @@ export function ScannerPortalScreen() {
     unlockAudioOnGesture();
     releaseCameraStream();
     setCameraActive(false);
+    safeRevokeIfUnreferenced(capturedPhoto?.url);
     setCapturedPhoto(null);
     setHighlightFilter(null);
     setNoticeText(null);
@@ -152,9 +174,6 @@ export function ScannerPortalScreen() {
     pushFrameResult({
       detections: processed.detections,
       summary: processed.summary,
-      inferenceMs: frame.inference_ms,
-      lightingWarning: frame.lighting_warning,
-      lightingTone: sample.lightingTone,
     });
 
     const sampleNames = [
@@ -208,7 +227,12 @@ export function ScannerPortalScreen() {
     setNoticeText(null);
     setHighlightFilter(null);
     setDemoSandbox(false);
-    setCapturedPhoto({ url: previewUrl, width, height });
+    setCapturedPhoto((prev) => {
+      if (prev?.url && prev.url !== previewUrl) {
+        safeRevokeIfUnreferenced(prev.url);
+      }
+      return { url: previewUrl, width, height };
+    });
 
     try {
       const response = await postFrameForDetection(
@@ -229,8 +253,6 @@ export function ScannerPortalScreen() {
       pushFrameResult({
         detections: processed.detections,
         summary: processed.summary,
-        inferenceMs: response.inference_ms,
-        lightingWarning: response.lighting_warning,
       });
 
       recordBatchScan({
@@ -273,8 +295,6 @@ export function ScannerPortalScreen() {
           leaf_alert_count: 0,
           primary_voice_cue: '',
         },
-        inferenceMs: 0,
-        lightingWarning: false,
       });
       setNoticeText(t.scanner.backendOfflineNotice);
     } finally {
@@ -287,6 +307,7 @@ export function ScannerPortalScreen() {
     setNoticeText(null);
     setHighlightFilter(null);
     setDemoSandbox(false);
+    safeRevokeIfUnreferenced(capturedPhoto?.url);
     setCapturedPhoto(null);
     pushFrameResult({
       detections: [],
@@ -298,8 +319,6 @@ export function ScannerPortalScreen() {
         leaf_alert_count: 0,
         primary_voice_cue: '',
       },
-      inferenceMs: 0,
-      lightingWarning: false,
     });
     acquireCameraOnGesture();
     setCameraActive(true);
@@ -420,10 +439,10 @@ export function ScannerPortalScreen() {
   ];
 
   return (
-    <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <main id="main-content" className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Agriculture Field Command Station */}
       <section
-        className="relative overflow-hidden rounded-2xl border border-[#D6D3C4] px-5 py-5 sm:px-7 sm:py-6"
+        className="relative overflow-hidden rounded-2xl border border-[#D6D3C4] px-4 py-4 sm:px-7 sm:py-6"
         style={{
           background: 'linear-gradient(125deg, #FFFFFF 0%, #FAFBF7 55%, #EBF4EE 100%)',
           boxShadow:
@@ -434,7 +453,7 @@ export function ScannerPortalScreen() {
         <svg
           aria-hidden="true"
           viewBox="0 0 260 180"
-          className="pointer-events-none absolute -right-4 -bottom-4 w-64 h-44 text-[#124E3B] opacity-[0.06]"
+          className="pointer-events-none absolute -right-4 -bottom-4 w-48 sm:w-64 h-36 sm:h-44 text-[#124E3B] opacity-[0.06]"
           fill="none"
         >
           <path
@@ -469,15 +488,15 @@ export function ScannerPortalScreen() {
           />
         </svg>
 
-        <div className="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5">
-          <div className="min-w-0 space-y-2">
-            <h2 className="font-display text-2xl sm:text-[30px] font-extrabold text-[#124E3B] leading-tight">
+        <div className="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 sm:gap-5">
+          <div className="min-w-0 space-y-1.5 sm:space-y-2">
+            <h2 className="font-display text-xl sm:text-[30px] font-extrabold text-[#124E3B] leading-tight">
               {t.scanner.sectionTitle}
             </h2>
-            <p className="prose-measure text-sm sm:text-[15px] text-[#2E3D36] leading-relaxed">
+            <p className="prose-measure text-xs sm:text-[15px] text-[#2E3D36] leading-relaxed">
               {t.scanner.sectionSubtitle}
             </p>
-            <div className="pt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#124E3B]">
+            <div className="hidden sm:flex pt-1 flex-wrap items-center gap-2 text-xs font-semibold text-[#124E3B]">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E4F2EB] border border-[#A7D4BE]">
                 <Sprout className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t.scanner.unitBadge}</span>
@@ -485,41 +504,41 @@ export function ScannerPortalScreen() {
             </div>
           </div>
 
-          {/* Tactile 3-Tile Harvest Input Dock */}
-          <div className="bg-[#EFECE2]/90 backdrop-blur-xs p-2 rounded-2xl border border-[#D6D3C4] grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0 shadow-xs">
+          {/* Tactile 3-Tile Harvest Input Dock (compact 3-across row on mobile, rich horizontal dock on sm+) */}
+          <div className="bg-[#EFECE2]/90 backdrop-blur-xs p-1.5 sm:p-2 rounded-2xl border border-[#D6D3C4] grid grid-cols-3 gap-2 sm:gap-2.5 shrink-0 shadow-xs">
             {!streamActive ? (
               <button
                 type="button"
                 onClick={handleOpenCamera}
-                className="group min-h-14 px-4 py-2.5 rounded-xl bg-[#124E3B] hover:bg-[#0B382A] text-white text-left flex items-center gap-3 shadow-xs cursor-pointer press-tactile"
+                className="hover-lift-surface min-w-0 min-h-[72px] sm:min-h-14 p-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#124E3B] hover:bg-[#0B382A] text-white text-center sm:text-left flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-3 shadow-xs cursor-pointer press-tactile"
               >
-                <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                  <Camera className="w-5 h-5" aria-hidden="true" />
+                <span className="hover-lift-target w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <Camera className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold leading-tight whitespace-nowrap">
+                  <span className="block text-[11px] sm:text-sm font-bold leading-tight sm:whitespace-nowrap">
                     {capturedPhoto ? t.scanner.retakePhoto : t.scanner.openCamera}
                   </span>
-                  <span className="block text-[11px] font-medium text-[#D8EFE4] leading-tight mt-0.5 whitespace-nowrap">
+                  <span className="hidden sm:block text-[11px] font-medium text-[#D8EFE4] leading-tight mt-0.5 whitespace-nowrap">
                     {t.scanner.cameraSublabel}
                   </span>
                 </span>
               </button>
             ) : (
-              <div className="flex items-stretch gap-1.5">
+              <div className="flex flex-col sm:flex-row items-stretch gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={handleCapturePhoto}
-                  className="group flex-1 min-h-14 px-4 py-2.5 rounded-xl bg-[#138808] hover:bg-[#0F6E06] text-white text-left flex items-center gap-2.5 shadow-xs cursor-pointer press-tactile"
+                  className="hover-lift-surface flex-1 min-h-10 sm:min-h-14 px-2 sm:px-4 py-1.5 sm:py-2.5 rounded-xl bg-[#138808] hover:bg-[#0F6E06] text-white text-center sm:text-left flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2.5 shadow-xs cursor-pointer press-tactile"
                 >
-                  <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                  <span className="hover-lift-target hidden sm:flex w-10 h-10 rounded-xl bg-white/15 items-center justify-center shrink-0">
                     <Camera className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-bold leading-tight whitespace-nowrap">
+                    <span className="block text-[11px] sm:text-sm font-bold leading-tight sm:whitespace-nowrap">
                       {t.scanner.capturePhoto}
                     </span>
-                    <span className="block text-[11px] font-medium text-white/85 leading-tight mt-0.5 whitespace-nowrap">
+                    <span className="hidden sm:block text-[11px] font-medium text-white/85 leading-tight mt-0.5 whitespace-nowrap">
                       {t.scanner.captureSublabel}
                     </span>
                   </span>
@@ -529,9 +548,9 @@ export function ScannerPortalScreen() {
                   onClick={handleStopCamera}
                   aria-label={t.scanner.stopCamera}
                   title={t.scanner.stopCamera}
-                  className="min-h-14 px-3 rounded-xl bg-white hover:bg-[#FEE2E2] border border-[#D6D3C4] hover:border-[#DC2626] text-[#2E3D36] hover:text-[#991B1B] flex items-center justify-center cursor-pointer press-tactile"
+                  className="min-h-7 sm:min-h-14 px-2 sm:px-3 rounded-lg sm:rounded-xl bg-white hover:bg-[#FEE2E2] border border-[#D6D3C4] hover:border-[#DC2626] text-[#2E3D36] hover:text-[#991B1B] flex items-center justify-center cursor-pointer press-tactile"
                 >
-                  <CameraOff className="w-4 h-4" aria-hidden="true" />
+                  <CameraOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -539,16 +558,16 @@ export function ScannerPortalScreen() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="group min-h-14 px-4 py-2.5 rounded-xl bg-white hover:bg-[#FDFCF8] border border-[#D6D3C4] hover:border-[#124E3B] text-[#111C17] text-left flex items-center gap-3 shadow-2xs cursor-pointer press-tactile"
+              className="hover-lift-surface min-w-0 min-h-[72px] sm:min-h-14 p-2 sm:px-4 sm:py-2.5 rounded-xl bg-white hover:bg-[#FDFCF8] border border-[#D6D3C4] hover:border-[#124E3B] text-[#111C17] text-center sm:text-left flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-3 shadow-2xs cursor-pointer press-tactile"
             >
-              <span className="w-10 h-10 rounded-xl bg-[#E4F2EB] text-[#124E3B] flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                <Upload className="w-5 h-5" aria-hidden="true" />
+              <span className="hover-lift-target w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#E4F2EB] text-[#124E3B] flex items-center justify-center shrink-0">
+                <Upload className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-sm font-bold leading-tight whitespace-nowrap">
+                <span className="block text-[11px] sm:text-sm font-bold leading-tight sm:whitespace-nowrap">
                   {t.scanner.uploadPhoto}
                 </span>
-                <span className="block text-[11px] font-medium text-[#516159] leading-tight mt-0.5 whitespace-nowrap">
+                <span className="hidden sm:block text-[11px] font-medium text-[#516159] leading-tight mt-0.5 whitespace-nowrap">
                   {t.scanner.uploadSublabel}
                 </span>
               </span>
@@ -557,16 +576,16 @@ export function ScannerPortalScreen() {
             <button
               type="button"
               onClick={() => applyDemoSample(0)}
-              className="group min-h-14 px-4 py-2.5 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-left flex items-center gap-3 shadow-xs cursor-pointer press-tactile"
+              className="hover-lift-surface min-w-0 min-h-[72px] sm:min-h-14 p-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-center sm:text-left flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-1.5 sm:gap-3 shadow-xs cursor-pointer press-tactile"
             >
-              <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                <FlaskConical className="w-5 h-5" aria-hidden="true" />
+              <span className="hover-lift-target w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                <FlaskConical className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
               </span>
               <span className="min-w-0">
-                <span className="block text-sm font-bold leading-tight whitespace-nowrap">
+                <span className="block text-[11px] sm:text-sm font-bold leading-tight sm:whitespace-nowrap">
                   {t.scanner.demoButton}
                 </span>
-                <span className="block text-[11px] font-medium text-[#FEF3C7] leading-tight mt-0.5 whitespace-nowrap">
+                <span className="hidden sm:block text-[11px] font-medium text-[#FEF3C7] leading-tight mt-0.5 whitespace-nowrap">
                   {t.scanner.demoSublabel}
                 </span>
               </span>
@@ -580,6 +599,16 @@ export function ScannerPortalScreen() {
               className="sr-only"
               aria-label={t.scanner.uploadPhoto}
             />
+            <input
+              ref={nativeCaptureInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileUpload}
+              className="sr-only"
+              aria-hidden="true"
+              tabIndex={-1}
+            />
           </div>
         </div>
       </section>
@@ -590,7 +619,7 @@ export function ScannerPortalScreen() {
           role="alert"
           className="bg-[#FEF3C7] border border-[#D97706] text-[#854D0E] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2.5 text-sm font-bold">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
             <AlertCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>
               {cameraErrorCode === 'insecure_context'
@@ -598,13 +627,24 @@ export function ScannerPortalScreen() {
                 : t.scanner.cameraErrorNotice}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => applyDemoSample(0)}
-            className="min-h-9 px-3.5 rounded-lg bg-[#124E3B] text-white text-xs font-bold cursor-pointer"
-          >
-            {t.scanner.demoButton}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {cameraErrorCode === 'insecure_context' && (
+              <button
+                type="button"
+                onClick={() => nativeCaptureInputRef.current?.click()}
+                className="min-h-9 px-3 rounded-lg bg-white border border-[#D97706] text-[#854D0E] text-xs font-bold cursor-pointer press-tactile"
+              >
+                {t.scanner.uploadPhoto}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => applyDemoSample(0)}
+              className="min-h-9 px-3.5 rounded-lg bg-[#124E3B] text-white text-xs font-bold cursor-pointer press-tactile"
+            >
+              {t.scanner.demoButton}
+            </button>
+          </div>
         </div>
       )}
 
@@ -628,22 +668,22 @@ export function ScannerPortalScreen() {
       )}
 
       {/* Main Two-Column Field Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left: Inspection Frame + Interactive Pattern Key */}
-        <section className="lg:col-span-7 field-card rounded-2xl p-4 sm:p-5 space-y-4">
+        <section className="lg:col-span-7 field-card rounded-2xl p-3 sm:p-5 space-y-3.5 sm:space-y-4">
           <div
-            className={`relative w-full h-[340px] sm:h-[420px] rounded-xl overflow-hidden border border-[#D6D3C4] flex items-center justify-center ${
+            className={`relative w-full h-[50svh] min-h-[270px] max-h-[380px] sm:h-[420px] sm:max-h-none rounded-xl overflow-hidden border border-[#D6D3C4] flex items-center justify-center ${
               streamActive ? 'bg-[#0F172A]' : 'bg-[#ECE9DE]'
             }`}
           >
             {!hasVisibleMedia ? (
-              <div className="relative w-full h-full flex items-center justify-center p-6">
+              <div className="relative w-full h-full flex items-center justify-center p-4 sm:p-6">
                 {/* Optical Field Viewfinder SVG Reticle */}
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 400 280"
                   preserveAspectRatio="none"
-                  className="pointer-events-none absolute inset-4 w-[calc(100%-2rem)] h-[calc(100%-2rem)] text-[#124E3B]/30"
+                  className="animate-reticle-breathe pointer-events-none absolute inset-3 sm:inset-4 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-[calc(100%-1.5rem)] sm:h-[calc(100%-2rem)] text-[#124E3B]"
                   fill="none"
                 >
                   <path d="M2 24 V2 H24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
@@ -652,58 +692,58 @@ export function ScannerPortalScreen() {
                   <path d="M376 278 H398 V256" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
                 </svg>
 
-                <div className="text-center max-w-md space-y-4">
+                <div className="text-center max-w-md space-y-3 sm:space-y-4">
                   {/* Pattern Trio Preview Medallion */}
-                  <div className="inline-flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#FDFCF8] border border-[#D6D3C4] shadow-xs">
+                  <div className="hover-lift-surface inline-flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-[#FDFCF8] border border-[#D6D3C4] shadow-xs">
                     <span
-                      className="w-9 h-9 rounded-xl flex items-center justify-center"
+                      className="hover-lift-target w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center"
                       style={{
                         backgroundColor: STATE_THEMES.ripe.badgeBgHex,
                         color: STATE_THEMES.ripe.badgeInkHex,
                       }}
                     >
-                      <PatternIcon pattern="criss_cross_grid" size={20} />
+                      <PatternIcon pattern="criss_cross_grid" size={19} />
                     </span>
                     <span
-                      className="w-9 h-9 rounded-xl flex items-center justify-center"
+                      className="hover-lift-target w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center"
                       style={{
                         backgroundColor: STATE_THEMES.near_ripe.badgeBgHex,
                         color: STATE_THEMES.near_ripe.badgeInkHex,
                       }}
                     >
-                      <PatternIcon pattern="slanting_lines" size={20} />
+                      <PatternIcon pattern="slanting_lines" size={19} />
                     </span>
                     <span
-                      className="w-9 h-9 rounded-xl flex items-center justify-center"
+                      className="hover-lift-target w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center"
                       style={{
                         backgroundColor: STATE_THEMES.unripe.badgeBgHex,
                         color: STATE_THEMES.unripe.badgeInkHex,
                       }}
                     >
-                      <PatternIcon pattern="polka_dots" size={20} />
+                      <PatternIcon pattern="polka_dots" size={19} />
                     </span>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <p className="font-display text-lg sm:text-xl font-bold text-[#124E3B]">
+                  <div className="space-y-1">
+                    <p className="font-display text-base sm:text-xl font-bold text-[#124E3B]">
                       {t.scanner.sectionTitle}
                     </p>
                     <p className="text-xs sm:text-sm text-[#516159] leading-relaxed">
                       {t.scanner.idleHint}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                     <button
                       type="button"
                       onClick={handleOpenCamera}
-                      className="min-h-10 px-4 rounded-lg bg-[#124E3B] hover:bg-[#0B382A] text-white font-bold text-sm cursor-pointer press-tactile"
+                      className="min-h-10 px-4 rounded-lg bg-[#124E3B] hover:bg-[#0B382A] text-white font-bold text-xs sm:text-sm cursor-pointer press-tactile"
                     >
                       {t.scanner.openCamera}
                     </button>
                     <button
                       type="button"
                       onClick={() => applyDemoSample(0)}
-                      className="min-h-10 px-4 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white font-bold text-sm cursor-pointer press-tactile"
+                      className="min-h-10 px-4 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white font-bold text-xs sm:text-sm cursor-pointer press-tactile"
                     >
                       {t.scanner.demoButton}
                     </button>
@@ -752,10 +792,52 @@ export function ScannerPortalScreen() {
               className="absolute inset-0 w-full h-full pointer-events-none select-none"
             />
 
+            {/* Specimen Pill Stamp when scanned photo or demo is loaded */}
+            {hasVisibleMedia && !streamActive && activeBatch && !analyzing && (
+              <div className="animate-verdict-arrive pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#111C17]/82 text-white text-[11px] font-bold backdrop-blur-xs border border-white/15 max-w-[85%] truncate shadow-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#86EFAC] shrink-0" aria-hidden="true" />
+                <span className="truncate">{activeBatch.title}</span>
+              </div>
+            )}
+
+            {/* In-Viewfinder Floating Thumb Shutter Bar on Live Camera */}
+            {streamActive && !analyzing && (
+              <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCapturePhoto}
+                  className="hover-lift-surface min-h-12 px-5 rounded-full bg-[#138808] hover:bg-[#0F6E06] text-white font-bold text-sm shadow-lg border border-white/25 inline-flex items-center gap-2 cursor-pointer press-tactile"
+                >
+                  <Camera className="hover-lift-target w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t.scanner.capturePhoto}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStopCamera}
+                  aria-label={t.scanner.stopCamera}
+                  title={t.scanner.stopCamera}
+                  className="min-h-12 min-w-12 rounded-full bg-[#111C17]/85 hover:bg-[#991B1B] text-white border border-white/25 inline-flex items-center justify-center shadow-lg cursor-pointer press-tactile"
+                >
+                  <CameraOff className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             {analyzing && (
-              <div className="absolute inset-0 bg-[#111C17]/75 flex flex-col items-center justify-center gap-2 text-white">
-                <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
-                <span className="text-sm font-bold">{t.scanner.analyzingLabel}</span>
+              <div className="absolute inset-0 bg-[#111C17]/70 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2.5 text-white z-30 overflow-hidden">
+                {/* Optical Field Calibration Laser Sweep */}
+                <div
+                  aria-hidden="true"
+                  className="animate-scan-beam pointer-events-none absolute inset-x-0 top-0 h-16"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, rgba(167,212,190,0) 0%, rgba(167,212,190,0.35) 75%, rgba(253,230,138,0.85) 98%, rgba(253,230,138,0) 100%)',
+                  }}
+                />
+                <div className="relative z-10 inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#0B382A]/90 border border-[#A7D4BE]/45 shadow-md">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#FDE68A]" aria-hidden="true" />
+                  <span className="text-sm font-bold">{t.scanner.analyzingLabel}</span>
+                </div>
               </div>
             )}
           </div>
@@ -767,7 +849,7 @@ export function ScannerPortalScreen() {
           )}
 
           {/* Interactive Click-to-Filter Pattern Legend */}
-          <div className="bg-[#FAF8F2] border border-[#D6D3C4] rounded-xl p-3.5 space-y-2.5">
+          <div className="bg-[#FAF8F2] border border-[#D6D3C4] rounded-xl p-3 sm:p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#516159]">
@@ -779,14 +861,14 @@ export function ScannerPortalScreen() {
                 <button
                   type="button"
                   onClick={() => setHighlightFilter(null)}
-                  className="px-2.5 py-1 rounded-md bg-[#124E3B] text-white text-xs font-bold cursor-pointer"
+                  className="min-h-8 px-2.5 py-1 rounded-md bg-[#124E3B] text-white text-xs font-bold cursor-pointer press-tactile"
                 >
                   {t.farmerGuide.showAll}
                 </button>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
               {batchRows.map((item) => {
                 const selected = highlightFilter === item.key;
                 const dimmed = highlightFilter !== null && !selected;
@@ -801,18 +883,23 @@ export function ScannerPortalScreen() {
                       borderColor: selected ? '#124E3B' : item.theme.badgeBorderHex,
                       color: item.theme.badgeInkHex,
                     }}
-                    className={`border rounded-xl px-3 py-2.5 flex items-start gap-2.5 text-left cursor-pointer press-tactile ${
+                    className={`hover-lift-surface border rounded-xl px-3 py-2 sm:py-2.5 flex items-center sm:items-start justify-between sm:justify-start gap-2.5 text-left cursor-pointer press-tactile ${
                       selected ? 'ring-2 ring-[#124E3B] shadow-xs' : ''
                     } ${dimmed ? 'opacity-55' : ''}`}
                   >
-                    <PatternIcon pattern={item.pattern} size={24} className="mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold leading-tight">{item.label}</p>
-                      <p className="text-[11px] font-semibold opacity-90">{item.patternName}</p>
-                      <p className="text-[11px] opacity-80 mt-1 leading-tight">
-                        {item.farmerAction}
-                      </p>
+                    <div className="flex items-center sm:items-start gap-2.5 min-w-0">
+                      <PatternIcon pattern={item.pattern} size={22} className="hover-lift-target sm:mt-0.5 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold leading-tight">{item.label}</p>
+                        <p className="text-[11px] font-semibold opacity-90">{item.patternName}</p>
+                        <p className="hidden sm:block text-[11px] opacity-80 mt-1 leading-tight">
+                          {item.farmerAction}
+                        </p>
+                      </div>
                     </div>
+                    <span className="sm:hidden text-xs font-numeric font-bold px-2 py-0.5 rounded-full bg-white/80 shrink-0">
+                      {item.count}
+                    </span>
                   </button>
                 );
               })}
@@ -821,10 +908,10 @@ export function ScannerPortalScreen() {
         </section>
 
         {/* Right: Floor-Laid Count, Visual Split & Percentage Breakdown */}
-        <section className="lg:col-span-5 field-card rounded-2xl p-4 sm:p-5 space-y-4 animate-panel-reveal">
+        <section className="lg:col-span-5 field-card rounded-2xl p-3.5 sm:p-5 space-y-4 animate-panel-reveal">
           <div className="flex items-start justify-between gap-2 border-b border-[#E5E2D6] pb-3">
             <div>
-              <h3 className="font-display text-xl font-bold text-[#124E3B]">
+              <h3 className="font-display text-lg sm:text-xl font-bold text-[#124E3B]">
                 {t.batch.title}
               </h3>
               <p className="text-xs text-[#516159] mt-0.5">{t.scanner.resultsHeading}</p>
@@ -833,7 +920,7 @@ export function ScannerPortalScreen() {
               <button
                 type="button"
                 onClick={handleSpeakResult}
-                className="min-h-9 px-3 rounded-lg border border-[#D6D3C4] bg-[#FAF8F2] hover:bg-[#EFECE2] text-xs font-bold text-[#111C17] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer press-tactile"
+                className="min-h-10 sm:min-h-9 px-3 rounded-lg border border-[#D6D3C4] bg-[#FAF8F2] hover:bg-[#EFECE2] text-xs font-bold text-[#111C17] inline-flex items-center gap-1.5 sm:whitespace-nowrap shrink-0 cursor-pointer press-tactile"
               >
                 <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t.scanner.speakResult}</span>
@@ -842,7 +929,7 @@ export function ScannerPortalScreen() {
           </div>
 
           {/* 4 Click-to-Highlight KPI Tiles */}
-          <div className="grid grid-cols-2 gap-3 font-numeric">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 font-numeric">
             {batchRows.map((item) => {
               const selected = highlightFilter === item.key;
               return (
@@ -856,16 +943,16 @@ export function ScannerPortalScreen() {
                     borderColor: selected ? '#124E3B' : item.theme.badgeBorderHex,
                     color: item.theme.badgeInkHex,
                   }}
-                  className={`border rounded-xl p-3.5 text-left cursor-pointer press-tactile ${
-                    selected ? 'ring-2 ring-[#124E3B]' : ''
+                  className={`hover-lift-surface relative overflow-hidden border rounded-xl p-3 sm:p-3.5 text-left cursor-pointer press-tactile ${
+                    selected ? 'ring-2 ring-[#124E3B] shadow-xs' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-xs font-bold leading-tight">{item.label}</span>
-                    <PatternIcon pattern={item.pattern} size={19} />
+                    <PatternIcon pattern={item.pattern} size={18} className="hover-lift-target" />
                   </div>
-                  <div className="flex items-baseline justify-between mt-2">
-                    <span className="text-3xl font-bold">{item.count}</span>
+                  <div className="flex items-baseline justify-between mt-1.5 sm:mt-2">
+                    <span className="text-2xl sm:text-3xl font-bold">{item.count}</span>
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/85">
                       {item.pct.toFixed(1)}%
                     </span>
@@ -877,14 +964,14 @@ export function ScannerPortalScreen() {
             <button
               type="button"
               onClick={() => setHighlightFilter(null)}
-              className="border border-[#A7D4BE] bg-[#E4F2EB] text-[#124E3B] rounded-xl p-3.5 text-left cursor-pointer press-tactile"
+              className="border border-[#A7D4BE] bg-[#E4F2EB] text-[#124E3B] rounded-xl p-3 sm:p-3.5 text-left cursor-pointer press-tactile"
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-bold leading-tight">{t.batch.totalLabel}</span>
                 <RotateCcw className="w-4 h-4 opacity-75" aria-hidden="true" />
               </div>
-              <div className="flex items-baseline justify-between mt-2">
-                <span className="text-3xl font-bold">{currentStats.totalTomatoes}</span>
+              <div className="flex items-baseline justify-between mt-1.5 sm:mt-2">
+                <span className="text-2xl sm:text-3xl font-bold">{currentStats.totalTomatoes}</span>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/85">
                   {currentStats.totalTomatoes > 0 ? '100.0%' : '0.0%'}
                 </span>
@@ -892,11 +979,11 @@ export function ScannerPortalScreen() {
             </button>
           </div>
 
-          {/* Visual Maturity Proportion Bar + Farmer Readiness Verdict */}
+          {/* Visual Pattern-Coded Maturity Proportion Bar + Farmer Readiness Verdict */}
           {currentStats.totalTomatoes > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div
-                className="h-3.5 w-full rounded-full overflow-hidden flex bg-[#EFECE2] border border-[#D6D3C4]"
+                className="h-4 w-full rounded-full overflow-hidden flex bg-[#EFECE2] border border-[#D6D3C4] shadow-2xs"
                 aria-label="Maturity percentage distribution bar"
               >
                 {currentStats.ripePercent > 0 && (
@@ -904,6 +991,8 @@ export function ScannerPortalScreen() {
                     style={{
                       width: `${currentStats.ripePercent}%`,
                       backgroundColor: STATE_THEMES.ripe.chartHex,
+                      backgroundImage:
+                        'repeating-linear-gradient(45deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 5px), repeating-linear-gradient(-45deg, rgba(255,255,255,0.22) 0 2px, transparent 2px 5px)',
                     }}
                     title={`${t.batch.ripeLabel}: ${currentStats.ripePercent.toFixed(1)}%`}
                   />
@@ -913,6 +1002,8 @@ export function ScannerPortalScreen() {
                     style={{
                       width: `${currentStats.nearRipePercent}%`,
                       backgroundColor: STATE_THEMES.near_ripe.chartHex,
+                      backgroundImage:
+                        'repeating-linear-gradient(-45deg, rgba(255,255,255,0.28) 0 2px, transparent 2px 5px)',
                     }}
                     title={`${t.batch.nearRipeLabel}: ${currentStats.nearRipePercent.toFixed(1)}%`}
                   />
@@ -922,23 +1013,25 @@ export function ScannerPortalScreen() {
                     style={{
                       width: `${currentStats.unripePercent}%`,
                       backgroundColor: STATE_THEMES.unripe.chartHex,
+                      backgroundImage: 'radial-gradient(rgba(255,255,255,0.38) 1.5px, transparent 1.5px)',
+                      backgroundSize: '6px 6px',
                     }}
                     title={`${t.batch.unripeLabel}: ${currentStats.unripePercent.toFixed(1)}%`}
                   />
                 )}
               </div>
 
-              <div className="rounded-xl bg-[#E4F2EB] border border-[#A7D4BE] px-3.5 py-2.5 flex items-start gap-2 text-xs font-bold text-[#0B382A]">
+              <div className="animate-verdict-arrive rounded-xl bg-[#E4F2EB] border border-[#A7D4BE] px-3.5 py-2.5 flex items-start gap-2 text-xs font-bold text-[#0B382A]">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{dispatchVerdict}</span>
               </div>
             </div>
           )}
 
-          {/* Official Calculation Formula Table */}
-          <div className="overflow-x-auto border border-[#D6D3C4] rounded-xl">
-            <table className="w-full text-left border-collapse text-xs tabular-nums">
-              <thead>
+          {/* Responsive Calculation Formula Table (Card Stack on Mobile, Columns on Desktop) */}
+          <div className="border border-[#D6D3C4] rounded-xl overflow-hidden">
+            <table className="block sm:table w-full text-left border-collapse text-xs tabular-nums">
+              <thead className="sr-only sm:table-header-group">
                 <tr className="bg-[#EFECE2] text-[#111C17] border-b border-[#D6D3C4]">
                   <th className="py-2.5 px-2.5 font-bold">{t.batch.categoryCol}</th>
                   <th className="py-2.5 px-2.5 font-bold">{t.batch.patternCol}</th>
@@ -946,11 +1039,21 @@ export function ScannerPortalScreen() {
                   <th className="py-2.5 px-2.5 font-bold">{t.batch.formulaCol}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E2D6]">
+              <tbody className="block sm:table-row-group divide-y divide-[#E5E2D6]">
                 {batchRows.map((row) => (
-                  <tr key={row.pattern} className="bg-white">
-                    <td className="py-2.5 px-2.5 font-bold text-[#111C17]">{row.label}</td>
-                    <td className="py-2.5 px-2.5 text-[#2E3D36]">
+                  <tr
+                    key={row.pattern}
+                    className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1.5 px-3 py-2.5 sm:p-0 bg-white sm:table-row"
+                  >
+                    <td className="sm:py-2.5 sm:px-2.5 font-bold text-[#111C17] sm:table-cell">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="sm:hidden" style={{ color: row.theme.badgeInkHex }}>
+                          <PatternIcon pattern={row.pattern} size={14} />
+                        </span>
+                        <span>{row.label}</span>
+                      </span>
+                    </td>
+                    <td className="hidden sm:table-cell py-2.5 px-2.5 text-[#2E3D36]">
                       <span className="inline-flex items-center gap-1.5">
                         <span style={{ color: row.theme.badgeInkHex }}>
                           <PatternIcon pattern={row.pattern} size={15} />
@@ -958,22 +1061,22 @@ export function ScannerPortalScreen() {
                         <span>{row.patternName}</span>
                       </span>
                     </td>
-                    <td className="py-2.5 px-2.5 font-bold text-right font-numeric">
+                    <td className="sm:py-2.5 sm:px-2.5 font-bold text-right font-numeric sm:table-cell">
                       {row.count}
                     </td>
-                    <td className="py-2.5 px-2.5 font-mono text-[11px] font-medium text-[#2E3D36]">
+                    <td className="col-span-2 bg-[#FAF8F2] sm:bg-transparent px-2 py-1 sm:py-2.5 sm:px-2.5 rounded sm:rounded-none font-mono text-[11px] font-medium text-[#2E3D36] sm:table-cell">
                       {formatPercentFormula(row.count, currentStats.totalTomatoes)}
                     </td>
                   </tr>
                 ))}
-                <tr className="bg-[#FAF8F2] font-bold text-[#124E3B]">
-                  <td className="py-2.5 px-2.5" colSpan={2}>
+                <tr className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 px-3 py-2.5 sm:p-0 bg-[#FAF8F2] font-bold text-[#124E3B] sm:table-row">
+                  <td className="sm:py-2.5 sm:px-2.5 sm:table-cell" colSpan={2}>
                     {t.batch.totalLabel}
                   </td>
-                  <td className="py-2.5 px-2.5 text-right font-numeric">
+                  <td className="sm:py-2.5 sm:px-2.5 text-right font-numeric sm:table-cell">
                     {currentStats.totalTomatoes}
                   </td>
-                  <td className="py-2.5 px-2.5 font-mono text-[11px]">
+                  <td className="col-span-2 sm:py-2.5 sm:px-2.5 font-mono text-[11px] sm:table-cell">
                     {currentStats.totalTomatoes > 0 ? '100.0%' : '0.0%'}
                   </td>
                 </tr>

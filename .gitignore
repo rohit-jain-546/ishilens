@@ -1,0 +1,24 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python / Backend Artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs & OS Files
+*.log
+.DS_Store
+Thumbs.db
+
+# Local Tooling Caches
+.impeccable/
